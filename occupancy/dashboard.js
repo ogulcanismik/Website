@@ -12,7 +12,8 @@
  * WS   {API}/ws/live
  *
  * current: headcount, active_devices, filtered_out, zero_offset, slope,
- *          intercept, consensus_required, node_count, nodes_online, updated_at
+ *          intercept, consensus_required, node_count, nodes_online, updated_at,
+ *          heatmap: { rows, cols, cells[25] 0..1, nodes: [{ id, x, y }] }
  * history: { points: [ { t, headcount, active_devices } ] }
  * nodes:   { nodes: [ { node_id, online, last_seen, wifi_sightings, ble_sightings } ] }
  * MAC alani yok. Tarayici baska origin'den cagirirsa FastAPI CORS acmali.
@@ -309,6 +310,8 @@ function normalizeCurrent(raw) {
     nodesOnline: num(body.nodes_online, 0),
     updatedAt: body.updated_at || new Date().toISOString(),
     teachingSamples: num(body.teaching_samples, 0),
+    // heatmap: 5x5 pay ve node noktalari. API gondermezse null.
+    heatmap: body.heatmap || null,
   };
 }
 
@@ -913,8 +916,93 @@ function meterRow(label, count, full, ble) {
 }
 
 /*
+ * drawHeatmap
+ * current.heatmap 5x5 payini boyar (0 sayfa zemini, 1 teal #6ec8b0).
+ * Hucreler satir-major, ust satir once. Nokta x,y odanin kesri, y=0 ust.
+ * Harita yoksa veya tum hucreler 0 ise iceride cihaz yok yazilir.
+ */
+function drawHeatmap() {
+  const grid = document.getElementById('heat-grid');
+  const stage = document.getElementById('heat-stage');
+  const note = document.getElementById('heat-note');
+  if (!grid || !stage || !note) {
+    return;
+  }
+
+  const oldDots = stage.querySelectorAll('.heat-node');
+  for (let i = 0; i < oldDots.length; i++) {
+    oldDots[i].remove();
+  }
+  grid.replaceChildren();
+
+  const current = room && room.current ? room.current : null;
+  const heat = current && current.heatmap ? current.heatmap : null;
+  const cells = heat && Array.isArray(heat.cells) ? heat.cells : [];
+  const rows = heat && Number(heat.rows) > 0 ? Number(heat.rows) : 5;
+  const cols = heat && Number(heat.cols) > 0 ? Number(heat.cols) : 5;
+
+  // Pay > 0 yoksa oda ici cihaz yok. Panel yine de durur.
+  let anyInside = false;
+  for (let i = 0; i < cells.length; i++) {
+    if (Number(cells[i]) > 0) {
+      anyInside = true;
+      break;
+    }
+  }
+  const empty = !heat || cells.length === 0 || !anyInside;
+  note.hidden = !empty;
+  grid.setAttribute(
+    'aria-label',
+    empty ? 'Room heatmap. The room has no inside devices.' : 'Room heatmap'
+  );
+
+  grid.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
+  grid.style.gridTemplateRows = 'repeat(' + rows + ', 1fr)';
+
+  const count = rows * cols;
+  for (let i = 0; i < count; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'heat-cell';
+    let share = 0;
+    if (i < cells.length) {
+      share = Number(cells[i]);
+    }
+    if (!Number.isFinite(share) || share < 0) {
+      share = 0;
+    }
+    if (share > 1) {
+      share = 1;
+    }
+    // #101614 (zemin) ile #6ec8b0 (teal) arasinda dogrusal karisim.
+    const red = Math.round(16 + (110 - 16) * share);
+    const green = Math.round(22 + (200 - 22) * share);
+    const blue = Math.round(20 + (176 - 20) * share);
+    cell.style.background = 'rgb(' + red + ', ' + green + ', ' + blue + ')';
+    grid.appendChild(cell);
+  }
+
+  const nodes = heat && Array.isArray(heat.nodes) ? heat.nodes : [];
+  for (let n = 0; n < nodes.length; n++) {
+    const node = nodes[n] || {};
+    const x = Number(node.x);
+    const y = Number(node.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      continue;
+    }
+    const dot = document.createElement('span');
+    dot.className = 'heat-node';
+    dot.style.left = x * 100 + '%';
+    dot.style.top = y * 100 + '%';
+    const id = node.id === undefined || node.id === null ? '' : String(node.id);
+    dot.textContent = id;
+    dot.setAttribute('aria-label', 'Node ' + id);
+    stage.appendChild(dot);
+  }
+}
+
+/*
  * paint
- * Ekrandaki sayilari, rozeti, grafigi ve node kartlarini room durumuna yazar.
+ * Ekrandaki sayilari, rozeti, grafigi, isi haritasini ve node kartlarini yazar.
  */
 function paint() {
   const copy = statusCopy(status);
@@ -975,6 +1063,7 @@ function paint() {
 
   paintTeaching(current);
   drawChart();
+  drawHeatmap();
   drawNodes(!room);
 }
 
