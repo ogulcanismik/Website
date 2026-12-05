@@ -13,7 +13,7 @@
  *
  * current: headcount, active_devices, filtered_out, zero_offset, slope,
  *          intercept, consensus_required, node_count, nodes_online, updated_at,
- *          heatmap: { rows, cols, cells[25] 0..1, nodes: [{ id, x, y }] }
+ *          heatmap: { rows, cols, cells[100] 0..1, nodes: [{ id, x, y }] }
  * history: { points: [ { t, headcount, active_devices } ] }
  * nodes:   { nodes: [ { node_id, online, last_seen, wifi_sightings, ble_sightings } ] }
  * MAC alani yok. Tarayici baska origin'den cagirirsa FastAPI CORS acmali.
@@ -310,7 +310,7 @@ function normalizeCurrent(raw) {
     nodesOnline: num(body.nodes_online, 0),
     updatedAt: body.updated_at || new Date().toISOString(),
     teachingSamples: num(body.teaching_samples, 0),
-    // heatmap: 5x5 pay ve node noktalari. API gondermezse null.
+    // heatmap: 10x10 pay ve node noktalari. API gondermezse null.
     heatmap: body.heatmap || null,
   };
 }
@@ -917,7 +917,7 @@ function meterRow(label, count, full, ble) {
 
 /*
  * drawHeatmap
- * current.heatmap 5x5 payini boyar (0 sayfa zemini, 1 teal #6ec8b0).
+ * current.heatmap 10x10 payini boyar (0 sayfa zemini, 1 teal #6ec8b0).
  * Hucreler satir-major, ust satir once. Nokta x,y odanin kesri, y=0 ust.
  * Harita yoksa veya tum hucreler 0 ise iceride cihaz yok yazilir.
  */
@@ -938,8 +938,8 @@ function drawHeatmap() {
   const current = room && room.current ? room.current : null;
   const heat = current && current.heatmap ? current.heatmap : null;
   const cells = heat && Array.isArray(heat.cells) ? heat.cells : [];
-  const rows = heat && Number(heat.rows) > 0 ? Number(heat.rows) : 5;
-  const cols = heat && Number(heat.cols) > 0 ? Number(heat.cols) : 5;
+  const rows = heat && Number(heat.rows) > 0 ? Number(heat.rows) : 10;
+  const cols = heat && Number(heat.cols) > 0 ? Number(heat.cols) : 10;
 
   // Pay > 0 yoksa oda ici cihaz yok. Panel yine de durur.
   let anyInside = false;
